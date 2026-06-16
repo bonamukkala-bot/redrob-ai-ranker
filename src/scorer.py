@@ -1,6 +1,7 @@
 # src/scorer.py — Multi-signal scoring engine (corrected field paths)
 
 from datetime import datetime
+from src.embedder import score_semantic_similarity
 from config import (
     JD_REQUIRED_SKILLS, JD_NICE_TO_HAVE_SKILLS, JD_DISQUALIFIERS,
     TARGET_EXPERIENCE_MIN, TARGET_EXPERIENCE_MAX,
@@ -297,12 +298,13 @@ def score_education(candidate):
 
 def score_candidate(candidate):
     components = {
-        "skills_match":       score_skills(candidate),
-        "experience_fit":     score_experience(candidate),
-        "career_trajectory":  score_trajectory(candidate),
-        "behavioral_signals": score_behavioral(candidate),
-        "availability":       score_availability(candidate),
-        "education":          score_education(candidate),
+        "skills_match":        score_skills(candidate),
+        "experience_fit":      score_experience(candidate),
+        "career_trajectory":   score_trajectory(candidate),
+        "behavioral_signals":  score_behavioral(candidate),
+        "availability":        score_availability(candidate),
+        "education":           score_education(candidate),
+        "semantic_similarity": score_semantic_similarity(candidate),
     }
 
     if components["experience_fit"] == 0.0:

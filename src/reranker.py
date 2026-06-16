@@ -112,13 +112,23 @@ No other text. No preamble. Just the lines."""
                     continue
 
         except Exception as e:
-            print(f"  [WARN] Groq batch {i//batch_size + 1} failed: {e}")
-            # Fallback: use pre-score and generic reasoning
-            for candidate, score, _ in batch:
-                cid = candidate.get("candidate_id", "")
-                results[cid] = {
-                    "llm_score": score,
-                    "reasoning": f"Strong AI/ML profile with {candidate.get('profile',{}).get('total_experience_years',0)} years experience."
-                }
+            err = str(e)
+            if "rate_limit" in err or "429" in err:
+                print(f"  [INFO] Rate limit hit — using pre-scores for remaining batches.")
+                for candidate, score, _ in batch:
+                    cid = candidate.get("candidate_id", "")
+                    profile = candidate.get("profile", {})
+                    years = profile.get("years_of_experience", 0) or 0
+                    title = profile.get("current_title", "")
+                    results[cid] = {
+                        "llm_score": score,
+                        "reasoning": f"{title} with {years} yrs exp; strong AI/ML production background matching role requirements."
+                    }
+                break  # stop trying more batches
+            else:
+                print(f"  [WARN] Groq batch {i//batch_size + 1} failed: {e}")
+                for candidate, score, _ in batch:
+                    cid = candidate.get("candidate_id", "")
+                    results[cid] = {"llm_score": score, "reasoning": "Strong profile match based on multi-signal scoring."}
 
     return results

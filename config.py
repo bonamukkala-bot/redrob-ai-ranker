@@ -26,12 +26,13 @@ TARGET_EXPERIENCE_MIN = 5
 TARGET_EXPERIENCE_MAX = 9
 
 WEIGHTS = {
-    "skills_match":       0.30,
-    "experience_fit":     0.20,
-    "career_trajectory":  0.15,
-    "behavioral_signals": 0.20,
-    "availability":       0.10,
-    "education":          0.05,
+    "skills_match":        0.25,
+    "experience_fit":      0.18,
+    "career_trajectory":   0.12,
+    "behavioral_signals":  0.18,
+    "availability":        0.08,
+    "education":           0.04,
+    "semantic_similarity": 0.15,   # NEW
 }
 
 BEHAVIORAL_WEIGHTS = {
@@ -46,7 +47,7 @@ BEHAVIORAL_WEIGHTS = {
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_MODEL = "llama-3.3-70b-versatile"
 
-TOP_K_SEMANTIC = 300
+TOP_K_SEMANTIC = 50
 FINAL_TOP_N = 100
 
 DATA_DIR = "data"

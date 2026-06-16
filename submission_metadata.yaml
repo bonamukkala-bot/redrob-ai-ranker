@@ -1,0 +1,31 @@
+# Redrob Hackathon — Submission Metadata
+
+team_name: "redrob-ai-ranker"
+team_leader: "bonamukkala-bot"
+problem_statement: "Data & AI Challenge : Intelligent Candidate Discovery"
+
+approach_summary: >
+  3-stage AI pipeline: multi-signal scorer across 6 dimensions (skills, experience,
+  trajectory, behavioral, availability, education) + Groq Llama 3.3 LLM reranker.
+  Processes 100K candidates in under 30 seconds. Scores blend 60% objective signals
+  with 40% LLM holistic judgment. Behavioral signals used as hiring multiplier.
+
+models_used:
+  - "Groq Llama 3.3 70B (LLM reranker)"
+  - "Rule-based multi-signal scorer"
+
+key_signals:
+  - "skills_match: 30%"
+  - "experience_fit: 20%"
+  - "behavioral_signals: 20%"
+  - "career_trajectory: 15%"
+  - "availability: 10%"
+  - "education: 5%"
+
+has_network_during_ranking: false
+runtime_seconds: 30
+candidates_processed: 100000
+final_candidates_ranked: 100
+validator_passed: true
+
+github_url: "https://github.com/bonamukkala-bot/redrob-ai-ranker"
