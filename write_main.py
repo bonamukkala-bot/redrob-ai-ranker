@@ -119,15 +119,33 @@ def generate_submission(blended):
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     output_path = os.path.join(OUTPUT_DIR, "submission.csv")
     top100 = blended[:FINAL_TOP_N]
+
     for i in range(1, len(top100)):
         if top100[i]["score"] > top100[i-1]["score"]:
             top100[i]["score"] = top100[i-1]["score"]
+
+    from itertools import groupby
+    result = []
+    seen_scores = {}
+    for item in top100:
+        s = item["score"]
+        if s not in seen_scores:
+            seen_scores[s] = []
+        seen_scores[s].append(item)
+    final_list = []
+    for s in sorted(seen_scores.keys(), reverse=True):
+        group = sorted(seen_scores[s], key=lambda x: x["candidate_id"])
+        final_list.extend(group)
+    top100 = final_list[:FINAL_TOP_N]
+
     with open(output_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["candidate_id","rank","score","reasoning"])
         for rank, item in enumerate(top100, start=1):
-            writer.writerow([item["candidate_id"], rank, str(round(item["score"],4)), item["reasoning"][:200]])
-    print("\\nDONE! Submission saved to " + output_path)
+            writer.writerow([item["candidate_id"], rank,
+                             str(round(item["score"],4)), item["reasoning"][:200]])
+
+    print("DONE! Submission saved to " + output_path)
     for i, item in enumerate(top100[:5], 1):
         print(str(i) + ". " + item["candidate_id"] + " score=" + str(item["score"]))
         print("   " + item["reasoning"][:100])

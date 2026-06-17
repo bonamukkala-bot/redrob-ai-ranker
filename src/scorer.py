@@ -20,7 +20,200 @@ def safe_get(d, *keys, default=None):
             return default
     return d
 
+# ── ANTI KEYWORD STUFFING DETECTOR ───────────────────────────────────────────
 
+def detect_keyword_stuffing(candidate):
+    """
+    Catches candidates who LIST AI skills but have ZERO AI work in their actual jobs.
+    Returns a penalty multiplier: 1.0 = no stuffing, 0.0 = pure stuffing.
+    """
+    # Collect listed skill names
+    listed_ai_skills = set()
+    ai_keywords = ["embedding", "llm", "nlp", "faiss", "vector", "retrieval",
+                   "ranking", "transformer", "bert", "semantic", "rag",
+                   "fine-tun", "pytorch", "tensorflow", "recommendation",
+                   "machine learning", "deep learning", "language model"]
+
+    for s in candidate.get("skills", []):
+        name = s.get("name", "").lower() if isinstance(s, dict) else s.lower()
+        if any(kw in name for kw in ai_keywords):
+            listed_ai_skills.add(name)
+
+    # If no AI skills listed at all — no stuffing possible
+    if not listed_ai_skills:
+        return 1.0
+
+    # Check how many of those skills actually appear in job descriptions
+    career_text = " ".join(
+        e.get("description", "").lower() + " " + e.get("title", "").lower()
+        for e in candidate.get("career_history", [])
+    )
+
+    profile = candidate.get("profile", {})
+    career_text += " " + profile.get("summary", "").lower()
+    career_text += " " + profile.get("headline", "").lower()
+
+    # Count how many listed AI skills appear in actual work
+    verified = sum(1 for skill in listed_ai_skills
+                   if any(kw in career_text for kw in skill.split()))
+
+    if len(listed_ai_skills) == 0:
+        return 1.0
+
+    verification_rate = verified / len(listed_ai_skills)
+
+    # Heavy penalty if someone lists 5+ AI skills but none appear in their work
+    if len(listed_ai_skills) >= 5 and verification_rate < 0.2:
+        return 0.3   # severe stuffing penalty
+    elif len(listed_ai_skills) >= 3 and verification_rate < 0.3:
+        return 0.6   # moderate stuffing penalty
+    elif verification_rate < 0.5:
+        return 0.85  # mild penalty
+    else:
+        return 1.0   # no penalty
+# ── CAREER ARC ANALYZER ───────────────────────────────────────────────────────
+
+def score_career_arc(candidate):
+    """
+    Scores whether someone is growing INTO AI or away from it.
+    Rewards upward AI trajectory. Penalizes regression or stagnation.
+    """
+    career = candidate.get("career_history", [])
+    if not career:
+        return 0.3
+
+    ai_role_keywords = [
+        "ml", "machine learning", "ai", "data scientist", "nlp",
+        "research", "applied scientist", "ranking", "retrieval",
+        "recommendation", "embedding", "llm", "deep learning"
+    ]
+
+    senior_keywords = [
+        "senior", "lead", "principal", "staff", "head",
+        "director", "architect", "vp", "founding"
+    ]
+
+    # Score each role by AI relevance and seniority
+    # career_history is newest first
+    role_scores = []
+    for exp in career:
+        title = exp.get("title", "").lower()
+        desc = exp.get("description", "").lower()
+        combined = title + " " + desc
+
+        ai_score = sum(1 for kw in ai_role_keywords if kw in combined)
+        senior_score = sum(1 for kw in senior_keywords if kw in title)
+        role_scores.append((ai_score, senior_score))
+
+    if not role_scores:
+        return 0.3
+
+    # Check if AI relevance is INCREASING over time
+    # (newest role = index 0, oldest = last index)
+    if len(role_scores) >= 2:
+        recent_ai = sum(s[0] for s in role_scores[:2]) / 2
+        older_ai = sum(s[0] for s in role_scores[-2:]) / 2
+
+        if recent_ai > older_ai:
+            trajectory_bonus = 0.2   # growing into AI
+        elif recent_ai == older_ai:
+            trajectory_bonus = 0.1   # stable AI career
+        else:
+            trajectory_bonus = -0.1  # moving away from AI
+    else:
+        trajectory_bonus = 0.0
+
+    # Score current role heavily
+    current_ai = role_scores[0][0]
+    current_senior = role_scores[0][1]
+
+    ai_base = min(current_ai / 5.0, 1.0)
+    senior_base = min(current_senior / 2.0, 1.0)
+
+    # Recency bonus — are they doing AI RIGHT NOW?
+    current_exp = career[0]
+    is_current = current_exp.get("is_current", False)
+    recency_bonus = 0.1 if is_current else 0.0
+
+    arc_score = (ai_base * 0.5) + (senior_base * 0.3) + trajectory_bonus + recency_bonus
+    return min(max(arc_score, 0.0), 1.0)
+# ── RECENCY WEIGHTED EXPERIENCE ───────────────────────────────────────────────
+
+def score_recency_weighted_skills(candidate):
+    """
+    Recent AI experience worth more than old AI experience.
+    Someone doing RAG/LLMs in 2024 beats someone who did word2vec in 2018.
+    """
+    career = candidate.get("career_history", [])
+    if not career:
+        return 0.3
+
+    modern_ai_keywords = [
+        "rag", "llm", "large language model", "gpt", "embedding",
+        "vector database", "faiss", "pinecone", "weaviate", "qdrant",
+        "semantic search", "retrieval augmented", "fine-tun", "lora",
+        "transformer", "bert", "sentence-transformer", "rerank",
+        "langchain", "llamaindex", "openai", "anthropic", "huggingface"
+    ]
+
+    classic_ai_keywords = [
+        "machine learning", "deep learning", "neural network", "nlp",
+        "recommendation", "ranking", "classification", "regression",
+        "random forest", "xgboost", "scikit", "tensorflow", "pytorch",
+        "word2vec", "glove", "lstm", "cnn", "rnn"
+    ]
+
+    total_score = 0.0
+    total_weight = 0.0
+
+    for exp in career:
+        desc = exp.get("description", "").lower()
+        title = exp.get("title", "").lower()
+        combined = desc + " " + title
+
+        # Calculate time-based weight
+        # More recent = higher weight
+        is_current = exp.get("is_current", False)
+        duration = exp.get("duration_months", 12) or 12
+
+        try:
+            end_date = exp.get("end_date", "") or str(TODAY.year)
+            end_year = int(str(end_date)[:4])
+            years_ago = TODAY.year - end_year
+        except:
+            years_ago = 3
+
+        # Recency multiplier: current role = 1.0, 1yr ago = 0.8, 3yr ago = 0.5
+        if is_current:
+            recency_weight = 1.0
+        elif years_ago <= 1:
+            recency_weight = 0.85
+        elif years_ago <= 2:
+            recency_weight = 0.70
+        elif years_ago <= 3:
+            recency_weight = 0.55
+        else:
+            recency_weight = 0.35
+
+        # Score the role's AI content
+        modern_hits = sum(1 for kw in modern_ai_keywords if kw in combined)
+        classic_hits = sum(1 for kw in classic_ai_keywords if kw in combined)
+
+        # Modern AI worth more than classic AI
+        role_ai_score = min((modern_hits * 0.15) + (classic_hits * 0.08), 1.0)
+
+        # Weight by recency and duration
+        duration_weight = min(duration / 24.0, 1.0)
+        weight = recency_weight * (0.6 + 0.4 * duration_weight)
+
+        total_score += role_ai_score * weight
+        total_weight += weight
+
+    if total_weight == 0:
+        return 0.3
+
+    final = total_score / total_weight
+    return min(max(final, 0.0), 1.0)
 # ── 1. SKILLS MATCH ──────────────────────────────────────────────────────────
 
 def score_skills(candidate):
@@ -298,17 +491,37 @@ def score_education(candidate):
 
 def score_candidate(candidate):
     components = {
-        "skills_match":        score_skills(candidate),
-        "experience_fit":      score_experience(candidate),
-        "career_trajectory":   score_trajectory(candidate),
-        "behavioral_signals":  score_behavioral(candidate),
-        "availability":        score_availability(candidate),
-        "education":           score_education(candidate),
-        "semantic_similarity": score_semantic_similarity(candidate),
+        "skills_match":            score_skills(candidate),
+        "experience_fit":          score_experience(candidate),
+        "career_trajectory":       score_trajectory(candidate),
+        "career_arc":              score_career_arc(candidate),
+        "recency_weighted_skills": score_recency_weighted_skills(candidate),
+        "behavioral_signals":      score_behavioral(candidate),
+        "availability":            score_availability(candidate),
+        "education":               score_education(candidate),
     }
 
     if components["experience_fit"] == 0.0:
         return 0.0, components
 
-    final = sum(WEIGHTS[k] * components[k] for k in WEIGHTS)
+    # Anti keyword-stuffing multiplier
+    stuffing_multiplier = detect_keyword_stuffing(candidate)
+    components["stuffing_multiplier"] = stuffing_multiplier
+
+    # Blend trajectory signals together into one score
+    components["career_trajectory"] = (
+        components["career_trajectory"] * 0.3 +
+        components["career_arc"] * 0.4 +
+        components["recency_weighted_skills"] * 0.3
+    )
+
+    # Final weighted score
+    final = sum(WEIGHTS[k] * components[k] for k in WEIGHTS
+                if k != "semantic_similarity"
+                and k != "career_arc"
+                and k != "recency_weighted_skills")
+
+    # Apply stuffing penalty as multiplier
+    final = final * stuffing_multiplier
+
     return round(final, 4), components

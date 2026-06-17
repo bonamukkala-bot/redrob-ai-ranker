@@ -47,7 +47,7 @@ BEHAVIORAL_WEIGHTS = {
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_MODEL = "llama-3.3-70b-versatile"
 
-TOP_K_SEMANTIC = 50
+TOP_K_SEMANTIC = 300
 FINAL_TOP_N = 100
 
 DATA_DIR = "data"
